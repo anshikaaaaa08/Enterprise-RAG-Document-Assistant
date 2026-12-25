@@ -1,88 +1,103 @@
-﻿# Enterprise RAG Document Assistant
+# Enterprise RAG Document Assistant: Frontend
 
-An enterprise-oriented Retrieval-Augmented Generation (RAG) document assistant.
+React + Vite frontend for the Spring Boot RAG backend in this repository
+(Module 5: frontend and final integration).
 
-## Project Structure
+Pages: **Dashboard**, **Upload**, **Documents**, **AI Assistant** (chat with source citations).
 
-```text
-Enterprise-RAG-Document-Assistant/
-├── frontend/
-│   ├── src/
-│   └── module-5-frontend-final-integration/
-│       └── Anshika-Singhroul/
-├── backend/
-│   ├── Embedding-and-Vector-Database/
-│   ├── module-1-document-upload-processing/
-│   │   └── Aniket-Mote/
-│   ├── module-2-embeddings-vector-database/
-│   │   └── Rishi-Kumar-Vangari/
-│   ├── module-3-ai-rag-answer-generation/
-│   │   └── Suyash-Tiwari/
-│   └── module-4-backend-data-access/
-│       └── Manthan-Domde/
-├── database/
-├── project-resources/
-├── CONTRIBUTING.md
-└── README.md
+## Requirements
+
+- Node.js 18 or newer (20 LTS recommended)
+- The Spring Boot backend on port 8082 (only needed in live mode)
+
+## Setup
+
+```bash
+cd frontend
+npm install
+cp .env.example .env
+npm run dev
 ```
 
-Modules 3 and 4 are reserved for their assigned contributors and currently contain no submitted files. Git does not track empty directories.
+Open http://localhost:5173.
 
-## Module and Contributor Assignments
+## Configuration
 
-| Module | Responsibility | Contributor |
-|---|---|---|
-| Module 1 | Document Upload and Processing | Aniket Mote |
-| Module 2 | Embeddings and Vector Database | Rishi Kumar Vangari |
-| Module 3 | AI and RAG Answer Generation | Suyash Tiwari |
-| Module 4 | Backend and Data Access | Manthan Domde |
-| Module 5 | Frontend and Final Integration | Anshika Singhroul |
+The app has no demo or sample data. Everything comes from the Spring Boot backend.
 
-These are responsibility assignments, not claims about Git commit authorship.
+Edit `.env`, then restart `npm run dev` (Vite reads it only at start-up).
 
-## Technology Stack
+| Variable | Meaning |
+|---|---|
+| `VITE_API_BASE_URL` | Address of the backend. **Leave it empty in development**: Vite forwards `/api/*` to `http://localhost:8082` (see `vite.config.js`), so no CORS setup is needed. Set a full address such as `http://localhost:8082` to call the server directly; the backend must then allow this origin (CORS). |
 
-- Frontend: React and Vite
-- Backend: Java 21 and Spring Boot
-- Security: Spring Security
-- Database: PostgreSQL and pgvector
-- Migrations: Flyway
-- AI integration: Ollama and embedding models
-- Build tool: Maven
+Never put passwords, API keys or signing secrets in `.env` files of the frontend. Everything
+in `VITE_` variables is visible in the browser.
 
-## Backend
+## Backend endpoints used
 
-Primary Maven application:
+| Feature | Request |
+|---|---|
+| Upload | `POST /api/documents/upload`, `multipart/form-data`, field `file` (PDF or TXT, max 10 MB) |
+| Ask a question | `POST /api/rag/ask` with `{ "question", "topK": 5, "similarityThreshold": 0 }` |
+| Connection status | `GET /api/monitoring/health` (checked at start-up and every 30 seconds) |
 
-`backend/Embedding-and-Vector-Database/`
+Backend errors arrive as `{ "success": false, "message": "..." }`. The message is shown to the user.
+No other endpoints are used.
 
-## Frontend
+### How responses are used
 
-React and Vite application: `frontend/`
+- **Upload** returns `totalChunks`. The backend sends no document id, name or size, so the
+  frontend builds the document record from the uploaded `File`.
+- **Ask** returns `answer`, `retrievedDocuments` and `sources[]`. Each source has `snippet` and
+  `metadata`. PDF sources use `metadata.file_name` and `metadata.page_number`; TXT sources use
+  `metadata.source` and have no page. The mapping is in `src/api/chatApi.js`.
 
-See `frontend/README.md` for setup instructions.
+## What needs a backend, and what does not
 
-## Database
+| Needs the running backend | Works without it |
+|---|---|
+| Uploads and indexing | Navigation and layout |
+| Answers and citations | Search, filter and sort of the document list |
+| Connection status | Reading saved chat history |
 
-Runtime Flyway migrations:
+## Known limitations
 
-`backend/Embedding-and-Vector-Database/src/main/resources/db/migration/`
+- **No document list endpoint.** The backend cannot list or delete documents. The Documents page and
+  Dashboard figures cover only files uploaded from this browser (kept in `localStorage`).
+  When `GET /api/documents` exists, change `getDocuments()` in `src/api/documentApi.js`.
+- **No streaming.** The backend returns the whole answer at once.
+- **Questions are independent.** The backend has no conversation memory. Chat history is a
+  record kept in this browser, not context sent to the model.
+- **Activity and counters** on the Dashboard ("Questions", "Upload errors", Activity list) are
+  recorded in this browser only.
 
-See `database/README.md` for database documentation.
+## Project structure
 
-## Contribution Guidelines
+```
+src/
+  api/          All backend communication. Nothing else knows about HTTP.
+  context/      Providers kept above the pages: health check, upload queue, chat.
+  hooks/        useDocuments, useUploads, useChat, useBackendHealth, useActivity
+  components/
+    common/     Button, Panel, Badge, Skeleton, EmptyState, ErrorMessage...
+    layout/     Sidebar, MainLayout, PageHeader
+    dashboard/  StatTile, QuickUpload, RecentDocuments, ProcessingStats, SystemPanel, ActivityFeed
+    documents/  Dropzone, UploadQueue, DocumentTable, DocumentDetails
+    chat/       ConversationList, ChatThread, MessageBubble, CitationList, ChatInput
+  pages/        One file per screen
+  utils/        constants, formatters, validators, stats, storage, ids
+  styles/       variables.css (design tokens), global.css
+```
 
-See `CONTRIBUTING.md` for contribution and integration rules.
+Pages use hooks, hooks use `api/`, and components only display data.
+Uploads and pending answers live in providers, so they keep running when you change page.
 
-- Use individual feature branches.
-- Submit changes through pull requests.
-- Preserve other contributors' work.
-- Never commit environment files, credentials, or API keys.
+## Scripts
 
-## Original File Preservation
-
-Original files from the previous GitHub main branch are preserved under:
-
-`project-resources/original-files/origin-main/`
-
-They are retained for comparison and historical reference.
+```bash
+npm run dev      # development server
+npm run build    # production build into dist/
+npm run lint     # check the code
+npm run preview  # serve the production build
+```
